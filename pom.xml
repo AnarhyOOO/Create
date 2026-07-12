@@ -1,0 +1,180 @@
+package ua.rtpchest;
+
+import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
+import org.bukkit.Material;
+import org.bukkit.StructureType;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class RTPGuiListener implements Listener {
+
+    private static final String TITLE = ChatColor.DARK_GRAY + "" + ChatColor.BOLD + "Куди телепортуватися?";
+
+    // Слоти кнопок у скрині 27 слотів
+    private static final int SLOT_RANDOM = 10;
+    private static final int SLOT_VILLAGE = 11;
+    private static final int SLOT_OUTPOST = 12;
+    private static final int SLOT_MINESHAFT = 13;
+    private static final int SLOT_DESERT_TEMPLE = 14;
+    private static final int SLOT_JUNGLE_TEMPLE = 15;
+    private static final int SLOT_OCEAN_MONUMENT = 16;
+    private static final int SLOT_CLOSE = 22;
+
+    private final RTPChest plugin;
+
+    public RTPGuiListener(RTPChest plugin) {
+        this.plugin = plugin;
+    }
+
+    /**
+     * Відкриває меню телепортації для гравця. Викликається з команди /rtp.
+     */
+    public static void openMenu(Player player) {
+        RTPMenuHolder holder = new RTPMenuHolder();
+        Inventory inv = Bukkit.createInventory(holder, 27, TITLE);
+        holder.setInventory(inv);
+
+        // Заповнюємо фон сірим склом
+        ItemStack filler = namedItem(Material.GRAY_STAINED_GLASS_PANE, " ", null);
+        for (int i = 0; i < inv.getSize(); i++) {
+            inv.setItem(i, filler);
+        }
+
+        inv.setItem(SLOT_RANDOM, namedItem(Material.ENDER_PEARL,
+                ChatColor.LIGHT_PURPLE + "Випадкова телепортація",
+                list("Телепортує вас у випадкове", "безпечне місце на карті.")));
+
+        inv.setItem(SLOT_VILLAGE, namedItem(Material.EMERALD,
+                ChatColor.GREEN + "Найближче село",
+                list("Телепортує вас біля", "найближчого села.")));
+
+        inv.setItem(SLOT_OUTPOST, namedItem(Material.CROSSBOW,
+                ChatColor.RED + "Аванпост розбійників",
+                list("Телепортує вас біля", "найближчого аванпосту.")));
+
+        inv.setItem(SLOT_MINESHAFT, namedItem(Material.RAIL,
+                ChatColor.GOLD + "Заброшена шахта",
+                list("Телепортує вас біля", "найближчої закинутої шахти.")));
+
+        inv.setItem(SLOT_DESERT_TEMPLE, namedItem(Material.SANDSTONE,
+                ChatColor.YELLOW + "Пустельний храм",
+                list("Телепортує вас біля", "найближчого пустельного храму.")));
+
+        inv.setItem(SLOT_JUNGLE_TEMPLE, namedItem(Material.MOSSY_COBBLESTONE,
+                ChatColor.DARK_GREEN + "Джунглевий храм",
+                list("Телепортує вас біля", "найближчого храму в джунглях.")));
+
+        inv.setItem(SLOT_OCEAN_MONUMENT, namedItem(Material.PRISMARINE,
+                ChatColor.AQUA + "Океанський монумент",
+                list("Телепортує вас біля", "найближчого монумента охоронця.")));
+
+        inv.setItem(SLOT_CLOSE, namedItem(Material.BARRIER,
+                ChatColor.RED + "Закрити",
+                null));
+
+        player.openInventory(inv);
+    }
+
+    @EventHandler
+    public void onClick(InventoryClickEvent e) {
+        if (!(e.getInventory().getHolder() instanceof RTPMenuHolder)) {
+            return;
+        }
+
+        // Забороняємо будь-яке переміщення предметів у цьому GUI
+        e.setCancelled(true);
+
+        if (e.getClickedInventory() == null || !(e.getClickedInventory().getHolder() instanceof RTPMenuHolder)) {
+            return;
+        }
+
+        Player player = (Player) e.getWhoClicked();
+        int slot = e.getSlot();
+
+        // Перевірка кулдауну (однаково для всіх гравців, без винятків для донату)
+        long cooldownLeft = getCooldownSecondsLeft(player);
+        if (cooldownLeft > 0 && slot != SLOT_CLOSE) {
+            player.closeInventory();
+            String msg = plugin.getConfig().getString("messages.cooldown", "&cПочекайте {time} сек.");
+            player.sendMessage(ChatColor.translateAlternateColorCodes('&', msg)
+                    .replace("{time}", String.valueOf(cooldownLeft)));
+            return;
+        }
+
+        switch (slot) {
+            case SLOT_RANDOM:
+                player.closeInventory();
+                plugin.getTeleportManager().startRandomTeleport(player);
+                break;
+            case SLOT_VILLAGE:
+                player.closeInventory();
+                plugin.getTeleportManager().startStructureTeleport(player, StructureType.VILLAGE);
+                break;
+            case SLOT_OUTPOST:
+                player.closeInventory();
+                plugin.getTeleportManager().startStructureTeleport(player, StructureType.PILLAGER_OUTPOST);
+                break;
+            case SLOT_MINESHAFT:
+                player.closeInventory();
+                plugin.getTeleportManager().startStructureTeleport(player, StructureType.MINESHAFT);
+                break;
+            case SLOT_DESERT_TEMPLE:
+                player.closeInventory();
+                plugin.getTeleportManager().startStructureTeleport(player, StructureType.DESERT_PYRAMID);
+                break;
+            case SLOT_JUNGLE_TEMPLE:
+                player.closeInventory();
+                plugin.getTeleportManager().startStructureTeleport(player, StructureType.JUNGLE_PYRAMID);
+                break;
+            case SLOT_OCEAN_MONUMENT:
+                player.closeInventory();
+                plugin.getTeleportManager().startStructureTeleport(player, StructureType.OCEAN_MONUMENT);
+                break;
+            case SLOT_CLOSE:
+                player.closeInventory();
+                break;
+            default:
+                // клік по фоновому склу - нічого не робимо
+                break;
+        }
+    }
+
+    private long getCooldownSecondsLeft(Player player) {
+        Long until = plugin.getCooldowns().get(player.getUniqueId());
+        if (until == null) return 0;
+        long left = (until - System.currentTimeMillis()) / 1000L;
+        return Math.max(left, 0);
+    }
+
+    private static ItemStack namedItem(Material material, String name, List<String> lore) {
+        ItemStack item = new ItemStack(material);
+        ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            meta.setDisplayName(name);
+            if (lore != null) {
+                List<String> colored = new ArrayList<>();
+                for (String line : lore) {
+                    colored.add(ChatColor.GRAY + line);
+                }
+                meta.setLore(colored);
+            }
+            item.setItemMeta(meta);
+        }
+        return item;
+    }
+
+    private static List<String> list(String... lines) {
+        List<String> l = new ArrayList<>();
+        for (String s : lines) l.add(s);
+        return l;
+    }
+}
